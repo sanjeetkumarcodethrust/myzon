@@ -27,25 +27,27 @@ export const sendOtpController = asyncHandler(async (req, res) => {
 // @route   POST /api/auth/verify-otp
 // @access  Public
 export const verifyOtpController = asyncHandler(async (req, res) => {
-  const { identifier, otp, name } = req.body;
-  if (!identifier || !otp) {
+  const identifier = req.body.identifier || req.body.phone || req.body.email;
+  const otp = req.body.otp ?? req.body.code;
+  const name = req.body.name;
+  if (!identifier || !String(identifier).trim() || !otp || !String(otp).trim()) {
     res.status(400);
     throw new Error("Identifier and OTP are required");
   }
 
-  const check = await verifyOtpCode(identifier, otp);
+  const check = await verifyOtpCode(String(identifier).trim(), String(otp).trim());
   if (!check.valid) {
     res.status(400);
     throw new Error(check.message);
   }
 
-  const isPhone = !identifier.includes("@");
-  const target = isPhone ? sanitizePhone(identifier) : identifier.trim().toLowerCase();
+  const isPhone = !String(identifier).includes("@");
+  const target = isPhone ? sanitizePhone(identifier) : String(identifier).trim().toLowerCase();
 
   // Find user by phone or email
   let user = null;
   if (isPhone) {
-    user = await User.findOne({ phone: target });
+    user = await User.findOne({ $or: [{ phone: target }, { email: `${target}@myzon.in` }] });
   } else {
     user = await User.findOne({ email: target });
   }
@@ -59,9 +61,19 @@ export const verifyOtpController = asyncHandler(async (req, res) => {
       email: !isPhone ? target : `${target}@myzon.in`,
       role: "user",
     });
-  } else if (name && name.trim()) {
-    user.name = name.trim();
-    await user.save();
+  } else {
+    let needsSave = false;
+    if (isPhone && !user.phone) {
+      user.phone = target;
+      needsSave = true;
+    }
+    if (name && name.trim() && user.name !== name.trim()) {
+      user.name = name.trim();
+      needsSave = true;
+    }
+    if (needsSave) {
+      await user.save();
+    }
   }
 
   res.status(200).json({
