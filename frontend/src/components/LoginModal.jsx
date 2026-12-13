@@ -179,14 +179,18 @@ export const LoginModal = () => {
           }
 
           const extractedMsg = data.message || (data.error && data.error.message) || data.error;
-          throw new Error(extractedMsg || 'Request failed');
+          const err = new Error(extractedMsg || 'Request failed');
+          if (response.status >= 400 && response.status < 500 && response.status !== 404 && response.status !== 408) {
+            err.noRetry = true;
+          }
+          throw err;
         }
 
         return data;
       } catch (err) {
         lastError = err;
         // If it's a 405, 502/503 or business validation error, throw immediately
-        if (err.message && (
+        if (err.noRetry || (err.message && (
           err.message.includes('405') ||
           err.message.includes('502 Bad Gateway') ||
           err.message.includes('Database connection') ||
@@ -195,7 +199,7 @@ export const LoginModal = () => {
            !err.message.includes('is not responding') && 
            !err.message.includes('Unexpected token') && 
            !err.message.includes('404'))
-        )) {
+        ))) {
           throw err;
         }
       }
@@ -624,7 +628,11 @@ export const LoginModal = () => {
                       <span>OTP Dispatched Directly to Your Mobile</span>
                     </div>
                     <p className="text-xs text-neutral-300 leading-relaxed">
-                      We have sent a 6-digit verification code to <strong className="text-amber-400 font-mono font-bold">+91 {targetIdentifier}</strong>. Please check your SMS messages and enter the code below.
+                      We have sent a 6-digit verification code to{' '}
+                      <strong className="text-amber-400 font-mono font-bold">
+                        {authMode === 'phone' ? `+91 ${targetIdentifier}` : targetIdentifier}
+                      </strong>
+                      . Please check your {authMode === 'phone' ? 'SMS messages' : 'email inbox'} and enter the code below.
                     </p>
                   </div>
                 )}
