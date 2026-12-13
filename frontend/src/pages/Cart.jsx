@@ -10,6 +10,13 @@ import { useCartStore, useWishlistStore, useUIStore, useAuthStore, useOrderStore
 import { sendOtpApi, verifyOtpApi, createOrderApi, resendDeliveryOtpApi } from '../utils/api';
 import { lookupPincode } from '../utils/location';
 
+const normalizeIndianPhone = (phone = '') => {
+  const digits = String(phone).replace(/\D/g, '');
+  if (digits.length === 11 && digits.startsWith('0')) return digits.slice(1);
+  if (digits.length > 10 && digits.startsWith('91')) return digits.slice(-10);
+  return digits.slice(0, 10);
+};
+
 export const Cart = () => {
   const { cartItems, removeFromCart, updateQuantity, clearCart } = useCartStore();
   const { addToWishlist, wishlistItems } = useWishlistStore();
@@ -37,7 +44,7 @@ export const Cart = () => {
 
   const [addressForm, setAddressForm] = useState({
     name: user?.name || '',
-    phone: user?.phone || '',
+    phone: normalizeIndianPhone(user?.phone || ''),
     address: '',
     city: location.city || '',
     pincode: location.pincode || '',
@@ -53,7 +60,7 @@ export const Cart = () => {
         return {
           ...prev,
           name: prev.name || user?.name || '',
-          phone: prev.phone || user?.phone || '',
+          phone: prev.phone || normalizeIndianPhone(user?.phone || ''),
           city: cleanCity,
           pincode: prev.pincode || location.pincode || '',
         };
@@ -154,7 +161,7 @@ export const Cart = () => {
       return;
     }
 
-    const cleanPhone = addressForm.phone.replace(/\D/g, '');
+    const cleanPhone = normalizeIndianPhone(addressForm.phone);
     if (!/^[6-9]\d{9}$/.test(cleanPhone)) {
       setCheckoutError('Please enter a valid 10-digit Indian mobile number (starting with 6-9).');
       return;
@@ -185,7 +192,7 @@ export const Cart = () => {
 
   // Resend OTP in Step 2
   const handleResendCheckoutOtp = async (channel = 'sms') => {
-    const cleanPhone = addressForm.phone.replace(/\D/g, '');
+    const cleanPhone = normalizeIndianPhone(addressForm.phone);
     setCheckoutError('');
     setIsSendingOtp(true);
     try {
@@ -193,6 +200,8 @@ export const Cart = () => {
       setCheckoutCountdown(30);
       if (res.otp && res.gateway === 'simulated') {
         setSimulatedCheckoutOtp(res.otp);
+      } else {
+        setSimulatedCheckoutOtp('');
       }
       showToast(`Fresh OTP dispatched to +91 ${cleanPhone}`);
     } catch (err) {
@@ -205,11 +214,11 @@ export const Cart = () => {
   // Step 2: Verify OTP -> Create Order with Secure Doorstep Delivery OTP
   const handleVerifyAndConfirmOrder = async (e) => {
     if (e && e.preventDefault) e.preventDefault();
-    const cleanPhone = addressForm.phone.replace(/\D/g, '');
+    const cleanPhone = normalizeIndianPhone(addressForm.phone);
     const cleanOtp = checkoutOtp.trim();
 
-    if (!cleanOtp || cleanOtp.length < 4) {
-      setCheckoutError('Please enter the 6-digit OTP code received on your mobile phone.');
+    if (cleanOtp.length !== 6) {
+      setCheckoutError('Please enter the full 6-digit OTP code received on your mobile phone.');
       return;
     }
 
@@ -984,7 +993,7 @@ export const Cart = () => {
                   <div>
                     <button
                       type="submit"
-                      disabled={isVerifyingOtp || checkoutOtp.trim().length < 4}
+                      disabled={isVerifyingOtp || checkoutOtp.trim().length !== 6}
                       className="w-full bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-500 hover:to-amber-600 disabled:opacity-50 text-neutral-950 font-black py-4 rounded-2xl shadow-lg shadow-amber-500/20 text-xs sm:text-sm transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-98"
                     >
                       {isVerifyingOtp ? (
