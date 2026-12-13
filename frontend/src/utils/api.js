@@ -54,10 +54,14 @@ export const requestApi = async (path, options = {}) => {
       const response = await fetch(fullUrl, fetchOptions);
 
       // Handle 405 Method Not Allowed (Vercel static file trying to handle POST)
-      if (response.status === 405 && !customBase) {
-        throw new Error(
-          'Error 405: Frontend ko backend URL nahi mila. Render backend connect karein ya VITE_API_URL set karein.'
+      if (response.status === 405) {
+        const err = new Error(
+          customBase
+            ? `Backend URL (${customBase}) returned 405 Method Not Allowed.`
+            : 'Error 405: Frontend ko backend URL nahi mila. Render backend connect karein ya VITE_API_URL set karein.'
         );
+        err.noRetry = true;
+        throw err;
       }
 
       // 502 / Sleep on Render Free Tier
@@ -78,12 +82,20 @@ export const requestApi = async (path, options = {}) => {
 
       const data = await response.json();
       if (!response.ok || data.success === false) {
-        throw new Error(data.message || `Request failed with status ${response.status}`);
+        const err = new Error(data.message || `Request failed with status ${response.status}`);
+        // Do not retry client/validation errors (e.g. 400 Invalid OTP, 401, 403, 422) on fallback URLs
+        if (response.status >= 400 && response.status < 500 && response.status !== 404 && response.status !== 408) {
+          err.noRetry = true;
+        }
+        throw err;
       }
 
       return data;
     } catch (err) {
       lastError = err;
+      if (err.noRetry) {
+        throw err;
+      }
       if (i < candidateUrls.length - 1 && !err.message.includes('405')) {
         continue;
       }
