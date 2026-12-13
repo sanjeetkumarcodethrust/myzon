@@ -1,7 +1,101 @@
 // OTP generation, validation, and real SMS delivery service
 // Supports Twilio Verify (SMS & WhatsApp), Fast2SMS, and Twilio Messages API
 
+import mongoose from "mongoose";
+import connectDB from "../config/db.js";
+import Otp from "../models/Otp.js";
+
 const otpStore = new Map();
+
+const mapDocToRecord = (doc) => ({
+  gateway: doc.gateway,
+  otp: doc.otp || "",
+  sid: doc.sid || "",
+  channel: doc.channel || "sms",
+  attempts: doc.attempts || 0,
+  createdAt: doc.createdAtMs,
+  expiresAt: new Date(doc.expiresAt).getTime(),
+});
+
+let dbRetryAfter = 0;
+
+const ensureDbReady = async () => {
+  if (mongoose.connection.readyState === 1) return true;
+  if (Date.now() < dbRetryAfter) return false;
+  try {
+    await connectDB();
+    return mongoose.connection.readyState === 1;
+  } catch {
+    dbRetryAfter = Date.now() + 30 * 1000;
+    return false;
+  }
+};
+
+const getOtpRecord = async (target) => {
+  if (await ensureDbReady()) {
+    try {
+      const doc = await Otp.findOne({ target }).lean();
+      if (doc) {
+        const record = mapDocToRecord(doc);
+        otpStore.set(target, record);
+        return record;
+      }
+      // If DB is connected and has no record, ensure no stale memory entry remains
+      otpStore.delete(target);
+      return null;
+    } catch (err) {
+      console.warn("OTP DB lookup warning:", err.message);
+    }
+  }
+  return otpStore.get(target) || null;
+};
+
+const saveOtpRecord = async (target, record) => {
+  otpStore.set(target, record);
+  if (await ensureDbReady()) {
+    try {
+      await Otp.findOneAndUpdate(
+        { target },
+        {
+          target,
+          gateway: record.gateway,
+          otp: record.otp || "",
+          sid: record.sid || "",
+          channel: record.channel || "sms",
+          attempts: record.attempts || 0,
+          createdAtMs: record.createdAt,
+          expiresAt: new Date(record.expiresAt),
+        },
+        { upsert: true, new: true }
+      );
+    } catch (err) {
+      console.warn("OTP DB save warning:", err.message);
+    }
+  }
+};
+
+const incrementOtpAttempts = async (target, record) => {
+  record.attempts = (record.attempts || 0) + 1;
+  otpStore.set(target, record);
+  if (await ensureDbReady()) {
+    try {
+      await Otp.updateOne({ target }, { $inc: { attempts: 1 } });
+    } catch (err) {
+      console.warn("OTP DB attempts update warning:", err.message);
+    }
+  }
+};
+
+const deleteOtpRecord = async (target) => {
+  otpStore.delete(target);
+  if (await ensureDbReady()) {
+    try {
+      await Otp.deleteOne({ target });
+    } catch (err) {
+      console.warn("OTP DB delete warning:", err.message);
+    }
+  }
+};
 
 /**
  * Normalizes phone number to 10 digits
@@ -9,6 +103,9 @@ const otpStore = new Map();
 export const sanitizePhone = (phone) => {
   if (!phone) return "";
   const cleaned = phone.toString().replace(/\D/g, "");
+  if (cleaned.length === 11 && cleaned.startsWith("0")) {
+    return cleaned.slice(1);
+  }
   // If user provided +91 or 91 prefix on a 10 digit number, take the last 10 digits
   if (cleaned.length > 10 && cleaned.startsWith("91")) {
     return cleaned.slice(-10);
@@ -224,9 +321,9 @@ export const sendOtp = async (identifier, options = {}) => {
   }
 
   // Check cooldown (30 seconds between requests)
-  const existing = otpStore.get(target);
+  const existing = await getOtpRecord(target);
   const now = Date.now();
-  if (existing && now - existing.createdAt < 30 * 1000) {
+  if (existing && now < existing.expiresAt && now - existing.createdAt < 30 * 1000) {
     const waitSec = Math.ceil((30 * 1000 - (now - existing.createdAt)) / 1000);
     throw new Error(`Please wait ${waitSec}s before requesting a new OTP.`);
   }
@@ -243,7 +340,7 @@ export const sendOtp = async (identifier, options = {}) => {
     try {
       const localOtp = generateOtpCode();
       await sendViaFast2SMS(target, localOtp);
-      otpStore.set(target, {
+      await saveOtpRecord(target, {
         gateway: "fast2sms",
         otp: localOtp,
         expiresAt: now + ttlMs,
@@ -272,7 +369,7 @@ export const sendOtp = async (identifier, options = {}) => {
   ) {
     try {
       const verifyRes = await sendViaTwilioVerify(target, channel);
-      otpStore.set(target, {
+      await saveOtpRecord(target, {
         gateway: "twilio_verify",
         sid: verifyRes.sid,
         channel: verifyRes.channel,
@@ -305,7 +402,7 @@ export const sendOtp = async (identifier, options = {}) => {
     try {
       const localOtp = generateOtpCode();
       await sendViaTwilioMessages(target, localOtp);
-      otpStore.set(target, {
+      await saveOtpRecord(target, {
         gateway: "twilio_sms",
         otp: localOtp,
         expiresAt: now + ttlMs,
@@ -327,7 +424,7 @@ export const sendOtp = async (identifier, options = {}) => {
 
   // Fallback: When no SMS gateway is configured OR Twilio Trial blocks unverified numbers
   const fallbackOtp = generateOtpCode();
-  otpStore.set(target, {
+  await saveOtpRecord(target, {
     gateway: "simulated",
     otp: fallbackOtp,
     expiresAt: now + ttlMs,
@@ -358,10 +455,16 @@ export const sendOtp = async (identifier, options = {}) => {
  * Verify OTP code
  */
 export const verifyOtpCode = async (identifier, enteredOtp) => {
-  const isPhone = !identifier.includes("@");
-  const target = isPhone ? sanitizePhone(identifier) : identifier.trim().toLowerCase();
+  const rawIdentifier = String(identifier || "").trim();
+  const cleanCode = String(enteredOtp || "").trim();
+  if (!rawIdentifier || !cleanCode) {
+    return { valid: false, message: "Identifier and OTP are required." };
+  }
 
-  const record = otpStore.get(target);
+  const isPhone = !rawIdentifier.includes("@");
+  const target = isPhone ? sanitizePhone(rawIdentifier) : rawIdentifier.toLowerCase();
+
+  const record = await getOtpRecord(target);
 
   if (!record) {
     return {
@@ -371,30 +474,30 @@ export const verifyOtpCode = async (identifier, enteredOtp) => {
   }
 
   if (Date.now() > record.expiresAt) {
-    otpStore.delete(target);
+    await deleteOtpRecord(target);
     return { valid: false, message: "OTP has expired. Please request a new OTP code." };
   }
 
   if (record.attempts >= 5) {
-    otpStore.delete(target);
+    await deleteOtpRecord(target);
     return { valid: false, message: "Too many incorrect attempts. Please request a fresh OTP." };
   }
 
   // If dispatched via Twilio Verify, check with Twilio Verify API
   if (record.gateway === "twilio_verify") {
-    const check = await checkViaTwilioVerify(target, enteredOtp);
+    const check = await checkViaTwilioVerify(target, cleanCode);
     if (check.valid) {
-      otpStore.delete(target);
+      await deleteOtpRecord(target);
       return { valid: true, target };
     } else {
-      record.attempts += 1;
+      await incrementOtpAttempts(target, record);
       return check;
     }
   }
 
   // For Fast2SMS, Twilio SMS, or simulated, verify stored OTP code
-  if (record.otp !== enteredOtp.toString().trim()) {
-    record.attempts += 1;
+  if (record.otp !== cleanCode) {
+    await incrementOtpAttempts(target, record);
     return {
       valid: false,
       message: "Invalid OTP code. Please enter the correct 6-digit code received on your phone.",
@@ -402,7 +505,7 @@ export const verifyOtpCode = async (identifier, enteredOtp) => {
   }
 
   // Success - consume OTP to prevent reuse
-  otpStore.delete(target);
+  await deleteOtpRecord(target);
   return { valid: true, target };
 };
 
