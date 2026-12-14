@@ -52,8 +52,18 @@ export const TrackOrder = () => {
     setIsTrackingLoading(true);
     setTrackError('');
     try {
-      const res = await requestApi(`/api/orders/${encodeURIComponent(cleanId)}`);
-      if (res.data) {
+      let res;
+      try {
+        res = await requestApi(`/api/orders/track/${encodeURIComponent(cleanId)}`);
+      } catch (trackErr) {
+        if (typeof trackErr.message === 'string' && trackErr.message.startsWith('Not Found -')) {
+          res = await requestApi(`/api/orders/${encodeURIComponent(cleanId)}`);
+        } else {
+          throw trackErr;
+        }
+      }
+
+      if (res?.found !== false && res?.data) {
         const orderData = {
           id: res.data.customOrderId || res.data._id,
           _id: res.data._id,
@@ -75,7 +85,7 @@ export const TrackOrder = () => {
       } else {
         setMatchedOrder(null);
         setTracking(false);
-        setTrackError(`Order #${cleanId} was not found. Please check your Order ID or AWB number.`);
+        setTrackError(res?.message || `Order #${cleanId} was not found. Please check your Order ID or AWB number.`);
       }
     } catch (e) {
       setMatchedOrder(null);
@@ -176,6 +186,25 @@ export const TrackOrder = () => {
               </button>
             </div>
           </form>
+
+          {orders.length > 0 && (
+            <div className="mt-4 pt-4 border-t border-neutral-800/80 flex flex-wrap items-center gap-2">
+              <span className="text-[11px] font-bold text-neutral-500 uppercase tracking-wider mr-1">Your Recent Orders:</span>
+              {orders.slice(0, 5).map((o) => (
+                <button
+                  key={o.id}
+                  type="button"
+                  onClick={() => {
+                    setOrderId(o.id);
+                    performTrack(o.id);
+                  }}
+                  className="text-[11px] font-mono font-bold px-2.5 py-1 rounded-lg bg-neutral-900 hover:bg-neutral-800 text-amber-400 border border-neutral-800 cursor-pointer transition-colors"
+                >
+                  {o.id}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
 
         {/* Not Found / Error State */}
