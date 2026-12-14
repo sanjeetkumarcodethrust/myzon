@@ -69,11 +69,6 @@ export const requestApi = async (path, options = {}) => {
         throw new Error('Backend waking up from sleep (502). Please retry in 20-30 seconds.');
       }
 
-      // If 404 and more candidate URLs exist, try next
-      if (response.status === 404 && i < candidateUrls.length - 1) {
-        continue;
-      }
-
       const contentType = response.headers.get('content-type') || '';
       if (!contentType.includes('application/json')) {
         if (i < candidateUrls.length - 1) continue;
@@ -83,8 +78,12 @@ export const requestApi = async (path, options = {}) => {
       const data = await response.json();
       if (!response.ok || data.success === false) {
         const err = new Error(data.message || `Request failed with status ${response.status}`);
-        // Do not retry client/validation errors (e.g. 400 Invalid OTP, 401, 403, 422) on fallback URLs
-        if (response.status >= 400 && response.status < 500 && response.status !== 404 && response.status !== 408) {
+        const isRouteMissing =
+          response.status === 404 &&
+          typeof data.message === 'string' &&
+          data.message.startsWith('Not Found -');
+        // Do not retry client/validation or domain 404 errors (e.g. Order not found, Invalid OTP)
+        if (response.status >= 400 && response.status < 500 && !isRouteMissing && response.status !== 408) {
           err.noRetry = true;
         }
         throw err;
