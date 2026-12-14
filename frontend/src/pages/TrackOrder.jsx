@@ -1,23 +1,26 @@
-import React, { useState, useEffect } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import React, { useState, useEffect, useRef } from 'react';
+import { useSearchParams, Link } from 'react-router-dom';
 import { 
   Package, Truck, CheckCircle2, Search, MapPin, Calendar, Clock, 
-  CreditCard, Sparkles, ShieldCheck, KeyRound, Eye, EyeOff, Copy, Check, RotateCcw 
+  CreditCard, Sparkles, ShieldCheck, KeyRound, Eye, EyeOff, Copy, Check, RotateCcw, AlertCircle 
 } from 'lucide-react';
 import { useOrderStore, useUIStore } from '../store/useStore';
 import { requestApi, resendDeliveryOtpApi } from '../utils/api';
 
 export const TrackOrder = () => {
   const [searchParams] = useSearchParams();
-  const { orders, updateOrder } = useOrderStore();
+  const { orders } = useOrderStore();
   const { showToast } = useUIStore();
   const [orderId, setOrderId] = useState('');
   const [tracking, setTracking] = useState(false);
+  const [isTrackingLoading, setIsTrackingLoading] = useState(false);
+  const [trackError, setTrackError] = useState('');
   const [matchedOrder, setMatchedOrder] = useState(null);
   const [showDeliveryOtp, setShowDeliveryOtp] = useState(false);
   const [copiedOtp, setCopiedOtp] = useState(false);
   const [isResending, setIsResending] = useState(false);
   const [resendCooldown, setResendCooldown] = useState(0);
+  const lastAutoTrackedRef = useRef('');
 
   useEffect(() => {
     let timer;
@@ -28,22 +31,28 @@ export const TrackOrder = () => {
   }, [resendCooldown]);
 
   const performTrack = async (id) => {
-    const cleanId = id?.trim();
-    if (!cleanId) return;
+    const cleanId = id?.replace(/^#/, '').trim();
+    if (!cleanId || isTrackingLoading) return;
 
     // 1. Check local order store first
     const foundLocal = orders.find(
-      (o) => o.id?.toLowerCase() === cleanId.toLowerCase() || o._id?.toLowerCase() === cleanId.toLowerCase()
+      (o) =>
+        o.id?.toLowerCase() === cleanId.toLowerCase() ||
+        o._id?.toLowerCase() === cleanId.toLowerCase() ||
+        o.trackingNumber?.toLowerCase() === cleanId.toLowerCase()
     );
     if (foundLocal) {
       setMatchedOrder(foundLocal);
+      setTrackError('');
       setTracking(true);
       return;
     }
 
     // 2. Fetch from backend if not found locally
+    setIsTrackingLoading(true);
+    setTrackError('');
     try {
-      const res = await requestApi(`/api/orders/${cleanId}`);
+      const res = await requestApi(`/api/orders/${encodeURIComponent(cleanId)}`);
       if (res.data) {
         const orderData = {
           id: res.data.customOrderId || res.data._id,
@@ -62,13 +71,18 @@ export const TrackOrder = () => {
           trackingNumber: res.data.trackingNumber,
         };
         setMatchedOrder(orderData);
+        setTracking(true);
       } else {
         setMatchedOrder(null);
+        setTracking(false);
+        setTrackError(`Order #${cleanId} was not found. Please check your Order ID or AWB number.`);
       }
     } catch (e) {
       setMatchedOrder(null);
+      setTracking(false);
+      setTrackError(e.message || `Order #${cleanId} was not found. Please check your Order ID or AWB number.`);
     } finally {
-      setTracking(true);
+      setIsTrackingLoading(false);
     }
   };
 
@@ -100,12 +114,13 @@ export const TrackOrder = () => {
   };
 
   useEffect(() => {
-    const idFromQuery = searchParams.get('orderId');
-    if (idFromQuery) {
+    const idFromQuery = searchParams.get('orderId')?.replace(/^#/, '').trim();
+    if (idFromQuery && lastAutoTrackedRef.current !== idFromQuery) {
+      lastAutoTrackedRef.current = idFromQuery;
       setOrderId(idFromQuery);
       performTrack(idFromQuery);
     }
-  }, [searchParams, orders]);
+  }, [searchParams]);
 
   const handleTrack = (e) => {
     e.preventDefault();
@@ -154,22 +169,44 @@ export const TrackOrder = () => {
             <div className="md:w-48 flex items-end">
               <button
                 type="submit"
-                className="w-full bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-500 hover:to-amber-600 text-neutral-950 font-bold py-3 px-6 rounded-xl transition-all shadow-md active:scale-98 text-xs h-[46px] cursor-pointer"
+                disabled={isTrackingLoading}
+                className="w-full bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-500 hover:to-amber-600 disabled:opacity-60 text-neutral-950 font-bold py-3 px-6 rounded-xl transition-all shadow-md active:scale-98 text-xs h-[46px] cursor-pointer"
               >
-                Track Shipment
+                {isTrackingLoading ? 'Searching...' : 'Track Shipment'}
               </button>
             </div>
           </form>
         </div>
 
+        {/* Not Found / Error State */}
+        {trackError && (
+          <div className="bg-[#121316] p-6 sm:p-8 rounded-3xl shadow-xl border border-rose-500/30 mb-8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-400 flex items-center justify-center shrink-0">
+                <AlertCircle size={20} />
+              </div>
+              <div>
+                <h3 className="text-sm font-black text-white">Shipment Not Found</h3>
+                <p className="text-xs text-neutral-400 mt-1">{trackError}</p>
+              </div>
+            </div>
+            <Link
+              to="/shop"
+              className="text-xs font-bold text-amber-400 hover:text-amber-300 bg-neutral-900 border border-neutral-800 px-4 py-2.5 rounded-xl shrink-0"
+            >
+              Browse Drops
+            </Link>
+          </div>
+        )}
+
         {/* Tracking Details */}
-        {tracking && (
+        {tracking && matchedOrder && (
           <div className="bg-[#121316] p-6 sm:p-8 rounded-3xl shadow-xl border border-neutral-800 animate-in fade-in space-y-8">
             
             {/* Header Status */}
             <div className="flex flex-col md:flex-row justify-between items-start md:items-center pb-6 border-b border-neutral-800 gap-4">
               <div>
-                <h2 className="text-xl font-black text-white">Order #{orderId}</h2>
+                <h2 className="text-xl font-black text-white">Order #{matchedOrder.id || orderId}</h2>
                 <p className="text-xs text-neutral-400 mt-1">
                   Placed on {matchedOrder?.date || 'Today'} • Express Air Freight
                 </p>
@@ -321,7 +358,7 @@ export const TrackOrder = () => {
                 </div>
                 <div>
                   <h4 className="font-bold text-white text-xs">Priority Air Logistics Partner</h4>
-                  <p className="text-[11px] text-neutral-400">AWB Tracking: MZ{orderId.replace(/[^0-9]/g, '') || '5029384102'}</p>
+                  <p className="text-[11px] text-neutral-400">AWB Tracking: {matchedOrder.trackingNumber || `MZ${orderId.replace(/[^0-9]/g, '') || '5029384102'}`}</p>
                 </div>
               </div>
               <div className="flex items-center gap-1.5 text-xs text-amber-400 font-bold">
