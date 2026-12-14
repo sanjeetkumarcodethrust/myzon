@@ -259,6 +259,8 @@ export const Cart = () => {
           qty: item.qty,
         })),
         items: [...cartItems],
+        itemsPrice: totalMrp,
+        totalPrice: cartTotal,
         totalAmount: cartTotal,
         totalItems: totalItemsCount,
         savings: totalSavings,
