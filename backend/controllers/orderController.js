@@ -19,6 +19,7 @@ export const createOrder = asyncHandler(async (req, res) => {
     shippingPrice,
     taxPrice,
     totalPrice,
+    totalAmount,
     deliveryOtp: customOtp,
   } = req.body;
 
@@ -28,7 +29,7 @@ export const createOrder = asyncHandler(async (req, res) => {
   }
 
   // 1. Order ID & Secure 4-Digit Delivery OTP
-  const orderId = customId || reqOrderId || `MZ-${Math.floor(100000 + Math.random() * 900000)}`;
+  const orderId = (customId || reqOrderId || `MZ-${Math.floor(100000 + Math.random() * 900000)}`).trim();
   const deliveryOtp = customOtp || generateDeliveryOtp();
 
   // 2. Identify or auto-create customer account by phone
@@ -36,7 +37,13 @@ export const createOrder = asyncHandler(async (req, res) => {
   if (!userId && shippingAddress?.phone) {
     const cleanPhone = sanitizePhone(shippingAddress.phone);
     if (cleanPhone) {
-      let customer = await User.findOne({ phone: cleanPhone });
+      let customer = await User.findOne({
+        $or: [
+          { phone: cleanPhone },
+          { email: `${cleanPhone}@customer.myzon.in` },
+          { email: `${cleanPhone}@myzon.in` },
+        ],
+      });
       if (!customer) {
         customer = await User.create({
           name: shippingAddress.name || "Customer",
@@ -60,6 +67,7 @@ export const createOrder = asyncHandler(async (req, res) => {
       : new mongoose.Types.ObjectId(),
   }));
 
+  const resolvedTotal = Number(totalPrice ?? totalAmount) || 0;
   const order = new Order({
     user: userId || undefined,
     customOrderId: orderId,
@@ -68,18 +76,18 @@ export const createOrder = asyncHandler(async (req, res) => {
       name: shippingAddress?.name || "",
       street: shippingAddress?.street || shippingAddress?.address || "",
       address: shippingAddress?.address || shippingAddress?.street || "",
-      city: shippingAddress?.city || "",
+      city: shippingAddress?.city || "India",
       state: shippingAddress?.state || "",
       zip: shippingAddress?.zip || shippingAddress?.pincode || "",
       pincode: shippingAddress?.pincode || shippingAddress?.zip || "",
       country: shippingAddress?.country || "India",
-      phone: shippingAddress?.phone || "",
+      phone: sanitizePhone(shippingAddress?.phone) || shippingAddress?.phone || "0000000000",
     },
     paymentMethod: paymentMethod || "COD",
-    itemsPrice: Number(itemsPrice) || Number(totalPrice) || 0,
+    itemsPrice: Number(itemsPrice) || resolvedTotal,
     shippingPrice: Number(shippingPrice) || 0,
     taxPrice: Number(taxPrice) || 0,
-    totalPrice: Number(totalPrice) || 0,
+    totalPrice: resolvedTotal,
     deliveryOtp,
     status: "Processing",
     trackingNumber: `AWB${orderId.replace(/\D/g, "") || Math.floor(1000000000 + Math.random() * 9000000000)}`,
@@ -213,18 +221,31 @@ export const getMyOrders = asyncHandler(async (req, res) => {
   res.json({ success: true, data: orders });
 });
 
-// @desc    Get order by ID (Supports MongoDB ID or custom MZ-XXXXXX)
+// @desc    Get order by ID (Supports MongoDB ID, custom MZ-XXXXXX, or AWB trackingNumber)
 // @route   GET /api/orders/:id
 // @access  Public / Optional Auth
 export const getOrderById = asyncHandler(async (req, res) => {
-  const isObjectId = mongoose.isValidObjectId(req.params.id);
+  const rawId = decodeURIComponent(req.params.id || "").replace(/^#/, "").trim();
+  if (!rawId) {
+    res.status(400);
+    throw new Error("Order ID is required");
+  }
+
+  const escaped = rawId.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const exactInsensitive = new RegExp(`^${escaped}$`, "i");
+  const isObjectId = mongoose.isValidObjectId(rawId);
+
   const order = await Order.findOne({
-    $or: [{ customOrderId: req.params.id }, ...(isObjectId ? [{ _id: req.params.id }] : [])],
+    $or: [
+      { customOrderId: exactInsensitive },
+      { trackingNumber: exactInsensitive },
+      ...(isObjectId ? [{ _id: rawId }] : []),
+    ],
   }).populate("user", "name email phone");
 
   if (!order) {
     res.status(404);
-    throw new Error("Order not found");
+    throw new Error(`Order #${rawId} not found`);
   }
 
   res.json({ success: true, data: order });
