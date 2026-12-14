@@ -221,15 +221,9 @@ export const getMyOrders = asyncHandler(async (req, res) => {
   res.json({ success: true, data: orders });
 });
 
-// @desc    Get order by ID (Supports MongoDB ID, custom MZ-XXXXXX, or AWB trackingNumber)
-// @route   GET /api/orders/:id
-// @access  Public / Optional Auth
-export const getOrderById = asyncHandler(async (req, res) => {
-  const rawId = decodeURIComponent(req.params.id || "").replace(/^#/, "").trim();
-  if (!rawId) {
-    res.status(400);
-    throw new Error("Order ID is required");
-  }
+const findOrderByAnyId = async (rawInput) => {
+  const rawId = decodeURIComponent(rawInput || "").replace(/^#/, "").trim();
+  if (!rawId) return { rawId: "", order: null };
 
   const escaped = rawId.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const exactInsensitive = new RegExp(`^${escaped}$`, "i");
@@ -242,6 +236,41 @@ export const getOrderById = asyncHandler(async (req, res) => {
       ...(isObjectId ? [{ _id: rawId }] : []),
     ],
   }).populate("user", "name email phone");
+
+  return { rawId, order };
+};
+
+// @desc    Track order by ID without returning 404 for unknown order lookups
+// @route   GET /api/orders/track/:id
+// @access  Public / Optional Auth
+export const trackOrderById = asyncHandler(async (req, res) => {
+  const { rawId, order } = await findOrderByAnyId(req.params.id);
+  if (!rawId) {
+    res.status(400);
+    throw new Error("Order ID is required");
+  }
+
+  if (!order) {
+    return res.status(200).json({
+      success: true,
+      found: false,
+      data: null,
+      message: `Order #${rawId} not found`,
+    });
+  }
+
+  res.status(200).json({ success: true, found: true, data: order });
+});
+
+// @desc    Get order by ID (Supports MongoDB ID, custom MZ-XXXXXX, or AWB trackingNumber)
+// @route   GET /api/orders/:id
+// @access  Public / Optional Auth
+export const getOrderById = asyncHandler(async (req, res) => {
+  const { rawId, order } = await findOrderByAnyId(req.params.id);
+  if (!rawId) {
+    res.status(400);
+    throw new Error("Order ID is required");
+  }
 
   if (!order) {
     res.status(404);
