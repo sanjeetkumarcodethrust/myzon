@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { 
   X, User, ChevronRight, Flame, Laptop, Shirt, Home as HomeIcon, 
   Sparkles, Zap, Tag, Gift, HelpCircle, ShoppingBag, ShieldCheck,
-  Compass, Headphones, Watch, Gem, MapPin 
+  Compass, Headphones, Smartphone, Watch, Gem, MapPin 
 } from 'lucide-react';
 import { useUIStore, useAuthStore } from '../store/useStore';
 
@@ -125,6 +125,18 @@ export const AmazonDrawer = () => {
               Flagship Collections
             </h4>
             <div className="space-y-0.5">
+              <Link
+                to="/shop?category=smartphones"
+                onClick={closeDrawer}
+                className="flex items-center justify-between px-3 py-2.5 rounded-xl text-neutral-200 hover:text-white hover:bg-neutral-800/60 transition-colors"
+              >
+                <div className="flex items-center gap-2.5">
+                  <Smartphone size={15} className="text-amber-400" />
+                  <span>Smartphones & 5G Flagships</span>
+                </div>
+                <ChevronRight size={14} className="text-neutral-600" />
+              </Link>
+
               <Link
                 to="/shop?category=electronics"
                 onClick={closeDrawer}
