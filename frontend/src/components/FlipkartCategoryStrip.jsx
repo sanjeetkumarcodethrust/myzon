@@ -21,9 +21,9 @@ const CATEGORIES = [
     badge: 'Flagship'
   },
   {
-    name: 'Smart Tech',
-    subtitle: 'Next-Gen Wear',
-    slug: 'electronics',
+    name: 'Smartphones',
+    subtitle: '5G Flagships',
+    slug: 'smartphones',
     icon: <Smartphone size={20} className="text-amber-400" />
   },
   {
