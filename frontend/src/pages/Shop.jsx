@@ -3,6 +3,7 @@ import { Filter, ChevronDown, Sparkles, X, ArrowUpRight } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
 import { ProductCard } from '../components/ProductCard';
 import productsData from '../data/products.json';
+import { matchesProductQuery } from '../utils/productSearch';
 
 const priceRanges = [
   { label: 'Under ₹1,000',      min: 0,     max: 999 },
@@ -23,15 +24,7 @@ export const Shop = () => {
   const [page, setPage] = useState(1);
   const itemsPerPage = 24;
 
-  const productsMatchingQuery = productsData.filter(product => {
-    if (!query) return true;
-    const q = query.toLowerCase();
-    return (
-      product.title.toLowerCase().includes(q) ||
-      product.brand.toLowerCase().includes(q) ||
-      product.category.toLowerCase().includes(q.replace('-', ' '))
-    );
-  });
+  const productsMatchingQuery = productsData.filter(product => matchesProductQuery(product, query));
 
   const dynamicCategories = Array.from(new Set(productsData.map(p => p.category)));
   const dynamicBrands = Array.from(new Set(productsMatchingQuery.map(p => p.brand))).slice(0, 15);
