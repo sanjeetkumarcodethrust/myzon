@@ -1,12 +1,13 @@
 import React from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { Sparkles, Flame, Headphones, Watch, Shirt, Home as HomeIcon, Zap, Gem, Compass } from 'lucide-react';
+import { Sparkles, Flame, Headphones, Smartphone, Watch, Shirt, Home as HomeIcon, Zap, Gem, Compass } from 'lucide-react';
 
 export const Navigation = () => {
   const location = useLocation();
 
   const curatedRails = [
     { name: 'The Vault', path: '/deals', icon: <Zap size={13} className="text-amber-400 fill-amber-400" />, highlight: true },
+    { name: 'Smartphones', path: '/shop?category=smartphones', icon: <Smartphone size={13} /> },
     { name: 'High-Fidelity Audio', path: '/shop?category=electronics', icon: <Headphones size={13} /> },
     { name: 'Smart Wearables', path: '/shop?category=electronics', icon: <Watch size={13} /> },
     { name: 'Sacred Vedic Crafts', path: '/shop?category=pooja-samagri', icon: <Flame size={13} className="text-amber-400" />, festive: true },
