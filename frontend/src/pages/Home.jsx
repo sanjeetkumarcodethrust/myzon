@@ -12,6 +12,7 @@ import { FlashDealsSection } from '../components/FlashDealsSection';
 import { ProductCard } from '../components/ProductCard';
 
 import productsData from '../data/products.json';
+import { matchesProductQuery } from '../utils/productSearch';
 
 export const Home = () => {
   const [searchParams] = useSearchParams();
@@ -19,11 +20,7 @@ export const Home = () => {
 
   // Filter products if search is active
   const searchResults = query
-    ? productsData.filter(product =>
-        product.title.toLowerCase().includes(query.toLowerCase()) ||
-        product.brand.toLowerCase().includes(query.toLowerCase()) ||
-        product.category.toLowerCase().includes(query.toLowerCase())
-      )
+    ? productsData.filter(product => matchesProductQuery(product, query))
     : [];
 
   // Curated datasets for sections
