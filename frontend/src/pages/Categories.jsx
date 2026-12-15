@@ -1,5 +1,5 @@
 import React from 'react';
-import { Laptop, Shirt, Home as HomeIcon, HeartPulse, Dumbbell, BookOpen, Puzzle, Car, ChevronRight, Flame, Sparkles } from 'lucide-react';
+import { Laptop, Smartphone, Shirt, Home as HomeIcon, HeartPulse, Dumbbell, BookOpen, Puzzle, Car, ChevronRight, Flame, Sparkles } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
 const categoriesData = [
@@ -10,6 +10,14 @@ const categoriesData = [
     image: 'https://images.unsplash.com/photo-1609743522653-52354461eb27?auto=format&fit=crop&q=80&w=400&h=300',
     subcategories: ['Agarbatti & Dhoop', 'Diya & Kapur', 'Brass Pooja Thali', 'Chandan & Roli'],
     itemCount: '5,000+ Items'
+  },
+  { 
+    name: 'Smartphones', 
+    slug: 'smartphones',
+    icon: <Smartphone size={20} className="text-amber-400" />,
+    image: 'https://images.unsplash.com/photo-1511707171634-5f897ff02aa9?auto=format&fit=crop&q=80&w=400&h=300',
+    subcategories: ['iPhone Series', 'Samsung Galaxy', 'OnePlus 5G', 'Google Pixel'],
+    itemCount: '5G Flagships'
   },
   { 
     name: 'Electronics & Audio', 
