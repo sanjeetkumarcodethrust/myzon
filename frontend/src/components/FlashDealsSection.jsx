@@ -2,20 +2,20 @@ import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { Clock, Zap, ArrowRight, Sparkles } from 'lucide-react';
 import { ProductCard } from './ProductCard';
+import { getDailyFlashVaultEndMs, getRemainingTimeParts } from '../utils/vaultTimer';
 
 export const FlashDealsSection = ({ products }) => {
-  const [timeLeft, setTimeLeft] = useState(14400 + 1820); // ~4 hours 30 mins
+  const [nowMs, setNowMs] = useState(() => Date.now());
 
   useEffect(() => {
     const timer = setInterval(() => {
-      setTimeLeft((prev) => (prev > 0 ? prev - 1 : 18000));
+      setNowMs(Date.now());
     }, 1000);
     return () => clearInterval(timer);
   }, []);
 
-  const hours = Math.floor(timeLeft / 3600);
-  const minutes = Math.floor((timeLeft % 3600) / 60);
-  const seconds = timeLeft % 60;
+  const flashEndMs = getDailyFlashVaultEndMs(nowMs);
+  const { padHours: hours, padMinutes: minutes, padSeconds: seconds } = getRemainingTimeParts(flashEndMs, nowMs);
 
   return (
     <div className="bg-[#121316] rounded-3xl border border-neutral-800 shadow-2xl p-6 sm:p-8 mb-12 relative overflow-hidden select-none">
@@ -49,8 +49,8 @@ export const FlashDealsSection = ({ products }) => {
           <div className="flex items-center gap-2 bg-neutral-900 border border-neutral-800 text-neutral-300 px-4 py-2 rounded-2xl text-xs sm:text-sm font-semibold">
             <Clock size={16} className="text-amber-400 animate-pulse" />
             <span className="text-neutral-400 text-xs">Closes In:</span>
-            <span className="font-mono text-amber-400 font-bold tracking-wider">
-              {hours.toString().padStart(2, '0')}h : {minutes.toString().padStart(2, '0')}m : {seconds.toString().padStart(2, '0')}s
+            <span className="font-mono text-amber-400 font-bold tracking-wider tabular-nums">
+              {hours}h : {minutes}m : {seconds}s
             </span>
           </div>
 
