@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Clock, Star, ShoppingBag, Zap, Sparkles, ArrowRight, ArrowUpRight } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useCartStore } from '../store/useStore';
+import { getVaultCycleEndMs, getRemainingTimeParts } from '../utils/vaultTimer';
 
 export const dealProducts = [
   {
@@ -31,31 +32,51 @@ export const dealProducts = [
 ];
 
 const CountdownTimer = ({ initialSeconds }) => {
-  const [seconds, setSeconds] = useState(initialSeconds);
+  const [targetMs, setTargetMs] = useState(() => Date.now() + initialSeconds * 1000);
+  const [nowMs, setNowMs] = useState(() => Date.now());
 
   useEffect(() => {
     const timer = setInterval(() => {
-      setSeconds(prev => (prev > 0 ? prev - 1 : 0));
+      const current = Date.now();
+      if (current >= targetMs) {
+        setTargetMs(current + initialSeconds * 1000);
+      }
+      setNowMs(current);
     }, 1000);
     return () => clearInterval(timer);
-  }, []);
+  }, [initialSeconds, targetMs]);
 
-  const h = Math.floor(seconds / 3600);
-  const m = Math.floor((seconds % 3600) / 60);
-  const s = seconds % 60;
+  const { padHours, padMinutes, padSeconds } = getRemainingTimeParts(targetMs, nowMs);
 
   return (
     <div className="flex items-center gap-1.5 text-amber-400 font-mono text-xs font-bold bg-neutral-900 px-3 py-1.5 rounded-xl border border-neutral-800">
       <Clock size={14} className="text-amber-400 animate-pulse" />
-      <span>{h.toString().padStart(2, '0')}h</span>:
-      <span>{m.toString().padStart(2, '0')}m</span>:
-      <span>{s.toString().padStart(2, '0')}s</span>
+      <span>{padHours}h</span>:
+      <span>{padMinutes}m</span>:
+      <span>{padSeconds}s</span>
     </div>
   );
 };
 
 export const Deals = () => {
   const { addToCart } = useCartStore();
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setNowMs(Date.now());
+    }, 1000);
+    return () => clearInterval(timer);
+  }, []);
+
+  const vaultEndMs = getVaultCycleEndMs(nowMs);
+  const vaultTime = getRemainingTimeParts(vaultEndMs, nowMs);
+  const vaultEndLabel = new Date(vaultEndMs).toLocaleString('en-IN', {
+    day: 'numeric',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
 
   return (
     <div className="bg-[#0a0b0e] text-neutral-100 min-h-screen py-8 select-none">
@@ -83,24 +104,33 @@ export const Deals = () => {
             </Link>
           </div>
           
-          {/* Graphic Timer */}
+          {/* Live Real-Time Vault Countdown */}
           <div className="relative z-10 bg-neutral-900/80 backdrop-blur-md p-6 rounded-3xl border border-neutral-800 shadow-xl">
             <div className="text-center">
-              <div className="text-[10px] font-bold uppercase tracking-widest text-amber-400 mb-3">Vault Allocation Closes in</div>
-              <div className="flex gap-3">
-                <div className="bg-[#121316] text-amber-400 border border-neutral-800 w-16 h-16 rounded-2xl flex flex-col items-center justify-center font-black shadow-lg">
-                  <span className="text-2xl">02</span>
+              <div className="text-[10px] font-bold uppercase tracking-widest text-amber-400 mb-3">
+                Vault Allocation Closes in
+              </div>
+              <div className="flex gap-2.5 sm:gap-3">
+                <div className="bg-[#121316] text-amber-400 border border-neutral-800 w-15 h-16 sm:w-16 rounded-2xl flex flex-col items-center justify-center font-black shadow-lg">
+                  <span className="text-2xl font-mono tabular-nums">{vaultTime.padDays}</span>
                   <span className="text-[9px] uppercase text-neutral-500">Days</span>
                 </div>
-                <div className="bg-[#121316] text-amber-400 border border-neutral-800 w-16 h-16 rounded-2xl flex flex-col items-center justify-center font-black shadow-lg">
-                  <span className="text-2xl">14</span>
+                <div className="bg-[#121316] text-amber-400 border border-neutral-800 w-15 h-16 sm:w-16 rounded-2xl flex flex-col items-center justify-center font-black shadow-lg">
+                  <span className="text-2xl font-mono tabular-nums">{vaultTime.padHours}</span>
                   <span className="text-[9px] uppercase text-neutral-500">Hours</span>
                 </div>
-                <div className="bg-[#121316] text-amber-400 border border-neutral-800 w-16 h-16 rounded-2xl flex flex-col items-center justify-center font-black shadow-lg">
-                  <span className="text-2xl">35</span>
+                <div className="bg-[#121316] text-amber-400 border border-neutral-800 w-15 h-16 sm:w-16 rounded-2xl flex flex-col items-center justify-center font-black shadow-lg">
+                  <span className="text-2xl font-mono tabular-nums">{vaultTime.padMinutes}</span>
                   <span className="text-[9px] uppercase text-neutral-500">Mins</span>
                 </div>
+                <div className="bg-[#121316] text-amber-400 border border-amber-500/30 w-15 h-16 sm:w-16 rounded-2xl flex flex-col items-center justify-center font-black shadow-lg">
+                  <span className="text-2xl font-mono tabular-nums">{vaultTime.padSeconds}</span>
+                  <span className="text-[9px] uppercase text-neutral-500">Secs</span>
+                </div>
               </div>
+              <p className="text-[10px] text-neutral-400 mt-3 font-medium">
+                Live Offer • Ends {vaultEndLabel}
+              </p>
             </div>
           </div>
         </div>
