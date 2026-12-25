@@ -28,6 +28,20 @@ const userSchema = new mongoose.Schema(
       },
     ],
     wishlist: [{ type: mongoose.Schema.Types.ObjectId, ref: "Product" }],
+    catalogWishlist: [
+      {
+        catalogId: { type: Number, required: true },
+        title: { type: String, default: "" },
+        brand: { type: String, default: "" },
+        category: { type: String, default: "" },
+        price: { type: Number, default: 0 },
+        originalPrice: { type: Number, default: 0 },
+        image: { type: String, default: "" },
+        rating: { type: Number, default: 0 },
+        reviews: { type: String, default: "" },
+        discount: { type: String, default: "" },
+      },
+    ],
     isActive: { type: Boolean, default: true },
   },
   { timestamps: true }
