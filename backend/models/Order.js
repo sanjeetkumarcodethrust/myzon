@@ -48,6 +48,15 @@ const orderSchema = new mongoose.Schema(
     paidAt: Date,
     isDelivered: { type: Boolean, default: false },
     deliveredAt: Date,
+    returnRequest: {
+      status: {
+        type: String,
+        enum: ["None", "Requested", "Approved", "Rejected", "Completed"],
+        default: "None",
+      },
+      reason: { type: String, default: "" },
+      requestedAt: { type: Date, default: null },
+    },
     status: {
       type: String,
       default: "Pending",
