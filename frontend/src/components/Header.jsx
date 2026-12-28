@@ -128,6 +128,13 @@ export const Header = () => {
           >
             Ateliers
           </Link>
+          <Link
+            to="/ai"
+            className="px-4 py-1.5 rounded-full text-amber-300 hover:text-amber-200 hover:bg-amber-400/10 transition-all flex items-center gap-1 font-bold"
+          >
+            <Sparkles size={12} />
+            <span>MyZon AI</span>
+          </Link>
         </nav>
 
         {/* Right: Modern Search Bar + Location + Icons */}
