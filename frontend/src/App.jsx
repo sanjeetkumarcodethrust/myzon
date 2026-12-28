@@ -20,6 +20,7 @@ import { TrackOrder } from './pages/TrackOrder';
 import { Cart } from './pages/Cart';
 import { Wishlist } from './pages/Wishlist';
 import { ProductDetail } from './pages/ProductDetail';
+import { AIChatPage } from './pages/AIChatPage';
 import { Chatbot } from './components/Chatbot';
 
 function App() {
@@ -44,6 +45,7 @@ function App() {
             <Route path="/track-order" element={<TrackOrder />} />
             <Route path="/cart" element={<Cart />} />
             <Route path="/wishlist" element={<Wishlist />} />
+            <Route path="/ai" element={<AIChatPage />} />
             <Route path="*" element={<div className="p-16 text-center text-lg font-bold">Page Not Found</div>} />
           </Routes>
         </main>
