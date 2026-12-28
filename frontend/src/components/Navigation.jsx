@@ -6,6 +6,7 @@ export const Navigation = () => {
   const location = useLocation();
 
   const curatedRails = [
+    { name: 'MyZon AI', path: '/ai', icon: <Sparkles size={13} className="text-amber-400" />, highlight: true },
     { name: 'The Vault', path: '/deals', icon: <Zap size={13} className="text-amber-400 fill-amber-400" />, highlight: true },
     { name: 'Smartphones', path: '/shop?category=smartphones', icon: <Smartphone size={13} /> },
     { name: 'High-Fidelity Audio', path: '/shop?category=electronics', icon: <Headphones size={13} /> },
