@@ -84,6 +84,17 @@ export const AmazonDrawer = () => {
             </h4>
             <div className="space-y-0.5">
               <Link
+                to="/ai"
+                onClick={closeDrawer}
+                className="flex items-center justify-between px-3 py-2.5 rounded-xl text-amber-300 font-bold hover:bg-amber-400/10 transition-colors"
+              >
+                <div className="flex items-center gap-2.5">
+                  <Sparkles size={15} className="text-amber-400" />
+                  <span>MyZon AI Assistant</span>
+                </div>
+                <ChevronRight size={14} className="text-neutral-600" />
+              </Link>
+              <Link
                 to="/deals"
                 onClick={closeDrawer}
                 className="flex items-center justify-between px-3 py-2.5 rounded-xl text-amber-400 font-bold hover:bg-amber-400/10 transition-colors"
