@@ -14,6 +14,7 @@ import wishlistRoutes from "./routes/wishlistRoutes.js";
 import reviewRoutes from "./routes/reviewRoutes.js";
 import adminRoutes from "./routes/adminRoutes.js";
 import uploadRoutes from "./routes/uploadRoutes.js";
+import aiRoutes from "./routes/ai.routes.js";
 
 import path from "path";
 import { fileURLToPath } from "url";
@@ -30,8 +31,8 @@ app.use(cors({
   origin: (origin, callback) => callback(null, true),
   credentials: true,
 }));
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
+app.use(express.json({ limit: "100kb" }));
+app.use(express.urlencoded({ extended: true, limit: "100kb" }));
 if (process.env.NODE_ENV === "development") app.use(morgan("dev"));
 
 // Instant health check and root routes for Render / Uptime monitors (responds in <5ms without blocking on DB)
@@ -126,6 +127,7 @@ app.use("/api/wishlist", wishlistRoutes);
 app.use("/api/reviews", reviewRoutes);
 app.use("/api/admin", adminRoutes);
 app.use("/api/upload", uploadRoutes);
+app.use("/api/ai", aiRoutes);
 
 // Error Middleware
 app.use(notFound);
