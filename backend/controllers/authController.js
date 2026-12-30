@@ -1,7 +1,22 @@
 import asyncHandler from "express-async-handler";
 import User from "../models/User.js";
-import generateToken from "../utils/generateToken.js";
+import generateToken, { getTokenExpiry } from "../utils/generateToken.js";
 import { sendOtp, verifyOtpCode, sanitizePhone } from "../utils/otpService.js";
+
+/** Build the standard auth response payload including JWT expiration metadata. */
+const buildAuthPayload = (user, { includePhone = false } = {}) => {
+  const token = generateToken(user._id);
+  return {
+    _id: user._id,
+    name: user.name,
+    email: user.email,
+    ...(includePhone ? { phone: user.phone } : {}),
+    role: user.role,
+    avatar: user.avatar,
+    token,
+    expiresAt: getTokenExpiry(token),
+  };
+};
 
 // @desc    Send OTP to phone or email
 // @route   POST /api/auth/send-otp
@@ -78,15 +93,7 @@ export const verifyOtpController = asyncHandler(async (req, res) => {
 
   res.status(200).json({
     success: true,
-    data: {
-      _id: user._id,
-      name: user.name,
-      email: user.email,
-      phone: user.phone,
-      role: user.role,
-      avatar: user.avatar,
-      token: generateToken(user._id),
-    },
+    data: buildAuthPayload(user, { includePhone: true }),
   });
 });
 
@@ -107,14 +114,7 @@ export const register = asyncHandler(async (req, res) => {
   const user = await User.create({ name, email, password });
   res.status(201).json({
     success: true,
-    data: {
-      _id: user._id,
-      name: user.name,
-      email: user.email,
-      role: user.role,
-      avatar: user.avatar,
-      token: generateToken(user._id),
-    },
+    data: buildAuthPayload(user),
   });
 });
 
@@ -130,14 +130,7 @@ export const login = asyncHandler(async (req, res) => {
   }
   res.json({
     success: true,
-    data: {
-      _id: user._id,
-      name: user.name,
-      email: user.email,
-      role: user.role,
-      avatar: user.avatar,
-      token: generateToken(user._id),
-    },
+    data: buildAuthPayload(user),
   });
 });
 
@@ -164,15 +157,7 @@ export const updateProfile = asyncHandler(async (req, res) => {
   const updated = await user.save();
   res.json({
     success: true,
-    data: {
-      _id: updated._id,
-      name: updated.name,
-      email: updated.email,
-      role: updated.role,
-      avatar: updated.avatar,
-      phone: updated.phone,
-      token: generateToken(updated._id),
-    },
+    data: buildAuthPayload(updated, { includePhone: true }),
   });
 });
 
