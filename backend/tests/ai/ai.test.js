@@ -1,11 +1,13 @@
 import { describe, it, beforeEach, afterEach, mock } from "node:test";
 import assert from "node:assert/strict";
+import express from "express";
 import mongoose from "mongoose";
 
 import Cart from "../../models/Cart.js";
 import Order from "../../models/Order.js";
 import User from "../../models/User.js";
 import Product from "../../models/Product.js";
+import aiRoutes from "../../routes/ai.routes.js";
 import { setLlmProviderOverride } from "../../ai/providers/llm.provider.js";
 import { setJsonCatalogOverrideForTests } from "../../ai/services/catalog.service.js";
 import { executeRegisteredTool } from "../../ai/tools/tool.registry.js";
@@ -436,6 +438,7 @@ describe("MyZon AI Comprehensive Test Suite", () => {
     };
     const mockRes = {
       writableEnded: false,
+      on() {},
       setHeader(k, v) {
         headers[k] = v;
       },
@@ -454,5 +457,50 @@ describe("MyZon AI Comprehensive Test Suite", () => {
     assert.match(body, /"type":"token"/);
     assert.match(body, /"type":"done"/);
     assert.equal(mockRes.writableEnded, true);
+  });
+
+  it("14. Express HTTP SSE route completes async LLM streaming without premature req close abort", async () => {
+    setLlmProviderOverride({
+      async generateAgentTurn({ onToken }) {
+        await new Promise((r) => setTimeout(r, 80));
+        onToken("Live ");
+        onToken("HTTP SSE works!");
+        return {
+          provider: "mock",
+          model: "mock-1",
+          content: "Live HTTP SSE works!",
+          toolCalls: [],
+          usage: { promptTokens: 5, completionTokens: 5, totalTokens: 10 },
+        };
+      },
+    });
+
+    const app = express();
+    app.use("/api/ai", aiRoutes);
+
+    const server = await new Promise((resolve) => {
+      const s = app.listen(0, "127.0.0.1", () => resolve(s));
+    });
+
+    try {
+      const { port } = server.address();
+      const response = await fetch(`http://127.0.0.1:${port}/api/ai/chat`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-ai-session": "http-sse-session",
+        },
+        body: JSON.stringify({ message: "Hi", stream: true }),
+      });
+
+      assert.equal(response.status, 200);
+      const text = await response.text();
+      assert.match(text, /"type":"meta"/);
+      assert.match(text, /"type":"token"/);
+      assert.match(text, /"type":"done"/);
+      assert.match(text, /Live HTTP SSE works!/);
+    } finally {
+      await new Promise((resolve) => server.close(resolve));
+    }
   });
 });
