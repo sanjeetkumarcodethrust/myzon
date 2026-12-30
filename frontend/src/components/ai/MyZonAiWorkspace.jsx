@@ -181,6 +181,9 @@ export const MyZonAiWorkspace = ({
     const controller = new AbortController();
     abortRef.current = controller;
 
+    let receivedDone = false;
+    let receivedError = false;
+
     try {
       await streamAiChat({
         message: trimmed,
@@ -210,6 +213,7 @@ export const MyZonAiWorkspace = ({
               )
             );
           } else if (evt.type === 'done' && evt.data) {
+            receivedDone = true;
             setMessages((prev) =>
               prev.map((m) =>
                 m.id === assistantMsgId
@@ -225,20 +229,26 @@ export const MyZonAiWorkspace = ({
             );
             if (evt.data.conversationId) setActiveConversationId(evt.data.conversationId);
           } else if (evt.type === 'error') {
+            receivedError = true;
             setErrorMsg(evt.message || 'MyZon AI encountered an error.');
+            setMessages((prev) =>
+              prev.filter((m) => m.id !== assistantMsgId || m.content || (m.cards && m.cards.length > 0))
+            );
           }
         },
       });
+      if (!receivedDone && !receivedError && !controller.signal.aborted) {
+        setErrorMsg('MyZon AI stream ended unexpectedly. Please try again.');
+        setMessages((prev) =>
+          prev.filter((m) => m.id !== assistantMsgId || m.content || (m.cards && m.cards.length > 0))
+        );
+      }
       refreshConversations();
     } catch (err) {
       if (err?.name !== 'AbortError') {
         setErrorMsg(err.message || 'Failed to connect to MyZon AI.');
         setMessages((prev) =>
-          prev.map((m) =>
-            m.id === assistantMsgId && !m.content
-              ? { ...m, content: 'Sorry, I could not complete that request. You can retry below.' }
-              : m
-          )
+          prev.filter((m) => m.id !== assistantMsgId || m.content || (m.cards && m.cards.length > 0))
         );
       }
     } finally {
