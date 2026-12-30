@@ -1,5 +1,5 @@
 import { getBackendBaseUrl, requestApi } from './api';
-import { useCartStore, useWishlistStore, useUIStore } from '../store/useStore';
+import { useAuthStore, useCartStore, useWishlistStore, useUIStore } from '../store/useStore';
 
 export const getOrCreateGuestSessionId = () => {
   try {
@@ -17,13 +17,8 @@ export const getOrCreateGuestSessionId = () => {
 };
 
 const getAuthHeaders = () => {
-  let token = null;
-  try {
-    const rawUser = localStorage.getItem('myzon_user');
-    if (rawUser) token = JSON.parse(rawUser)?.token || null;
-  } catch {
-    token = null;
-  }
+  const validUser = useAuthStore.getState().checkSessionExpiry();
+  const token = validUser?.token || null;
   return {
     'Content-Type': 'application/json',
     'x-ai-session': getOrCreateGuestSessionId(),
@@ -80,11 +75,12 @@ export const streamAiChat = async ({ message, conversationId, signal, onEvent })
   let lastErr = null;
 
   for (let i = 0; i < candidates.length; i++) {
+    const authHeaders = getAuthHeaders();
     try {
       const res = await fetch(candidates[i], {
         method: 'POST',
         headers: {
-          ...getAuthHeaders(),
+          ...authHeaders,
           Accept: 'text/event-stream',
         },
         body: JSON.stringify({
@@ -96,6 +92,9 @@ export const streamAiChat = async ({ message, conversationId, signal, onEvent })
       });
 
       if (!res.ok) {
+        if (res.status === 401 && authHeaders.Authorization) {
+          useAuthStore.getState().expireSession();
+        }
         const contentType = res.headers.get('content-type') || '';
         if (contentType.includes('application/json')) {
           const errJson = await res.json();
