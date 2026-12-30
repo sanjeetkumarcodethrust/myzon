@@ -1,6 +1,6 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { CheckCircle2, ShoppingCart, Heart, X } from 'lucide-react';
+import { CheckCircle2, ShoppingCart, Heart, Clock, X } from 'lucide-react';
 import { useUIStore, useCartStore } from '../store/useStore';
 
 export const Toast = () => {
@@ -15,6 +15,10 @@ export const Toast = () => {
         {toast.type === 'cart' ? (
           <div className="w-9 h-9 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0">
             <CheckCircle2 size={20} />
+          </div>
+        ) : toast.type === 'auth' ? (
+          <div className="w-9 h-9 rounded-full bg-amber-500/20 text-amber-400 flex items-center justify-center shrink-0">
+            <Clock size={20} />
           </div>
         ) : (
           <div className="w-9 h-9 rounded-full bg-rose-500/20 text-rose-400 flex items-center justify-center shrink-0">
