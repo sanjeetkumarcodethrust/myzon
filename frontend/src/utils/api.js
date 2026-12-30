@@ -1,4 +1,5 @@
 // Centralized API Client for Myzon (supports Render, Vercel, Localhost, & Custom URLs)
+import { useAuthStore } from '../store/useStore';
 
 export const getBackendBaseUrl = () => {
   const fromEnv = (import.meta.env.VITE_API_URL || import.meta.env.VITE_BACKEND_URL || '').trim();
@@ -23,17 +24,9 @@ export const requestApi = async (path, options = {}) => {
     candidateUrls.push(`http://127.0.0.1:5000${path}`);
   }
 
-  // Retrieve token if user is logged in
-  let token = null;
-  try {
-    const rawUser = localStorage.getItem('myzon_user');
-    if (rawUser) {
-      const parsed = JSON.parse(rawUser);
-      token = parsed?.token || null;
-    }
-  } catch {
-    token = null;
-  }
+  // Retrieve token only when the stored login session has not expired
+  const validUser = useAuthStore.getState().checkSessionExpiry();
+  const token = validUser?.token || null;
 
   const defaultHeaders = {
     'Content-Type': 'application/json',
@@ -77,6 +70,9 @@ export const requestApi = async (path, options = {}) => {
 
       const data = await response.json();
       if (!response.ok || data.success === false) {
+        if (response.status === 401 && token) {
+          useAuthStore.getState().expireSession();
+        }
         const err = new Error(data.message || `Request failed with status ${response.status}`);
         const isRouteMissing =
           response.status === 404 &&
