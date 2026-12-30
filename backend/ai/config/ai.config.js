@@ -3,8 +3,19 @@ const parsePositiveInt = (val, fallback) => {
   return Number.isFinite(num) && num > 0 ? num : fallback;
 };
 
+const cleanApiKey = (val) => {
+  const trimmed = String(val || "").trim();
+  if (!trimmed || /^your_/i.test(trimmed) || trimmed === "undefined" || trimmed === "null") {
+    return "";
+  }
+  return trimmed;
+};
+
 export const getAiConfig = () => {
-  const provider = (process.env.AI_PROVIDER || (process.env.GEMINI_API_KEY && !process.env.OPENAI_API_KEY ? "gemini" : "openai"))
+  const openaiApiKey = cleanApiKey(process.env.OPENAI_API_KEY);
+  const geminiApiKey = cleanApiKey(process.env.GEMINI_API_KEY);
+
+  const provider = (process.env.AI_PROVIDER || (geminiApiKey && !openaiApiKey ? "gemini" : "openai"))
     .trim()
     .toLowerCase();
 
@@ -15,8 +26,8 @@ export const getAiConfig = () => {
     provider: provider === "gemini" ? "gemini" : "openai",
     model: (process.env.AI_MODEL || "").trim() || defaultModel,
     embeddingModel: (process.env.AI_EMBEDDING_MODEL || "").trim() || defaultEmbeddingModel,
-    openaiApiKey: (process.env.OPENAI_API_KEY || "").trim(),
-    geminiApiKey: (process.env.GEMINI_API_KEY || "").trim(),
+    openaiApiKey,
+    geminiApiKey,
     maxToolCalls: Math.min(parsePositiveInt(process.env.AI_MAX_TOOL_CALLS, 5), 10),
     maxOutputTokens: Math.min(parsePositiveInt(process.env.AI_MAX_OUTPUT_TOKENS, 1500), 4096),
     requestTimeoutMs: parsePositiveInt(process.env.AI_REQUEST_TIMEOUT_MS, 30000),
