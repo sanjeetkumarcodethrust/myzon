@@ -1,5 +1,6 @@
 import express from "express";
 import {
+  getAiHealth,
   chatWithAi,
   listConversations,
   getConversation,
@@ -11,6 +12,7 @@ import { aiRateLimiter } from "../middleware/aiRateLimiter.js";
 
 const router = express.Router();
 
+router.get("/health", getAiHealth);
 router.post("/chat", express.json({ limit: "32kb" }), optionalProtect, aiRateLimiter, chatWithAi);
 router.get("/conversations", optionalProtect, listConversations);
 router.get("/conversations/:id", optionalProtect, getConversation);
