@@ -101,10 +101,9 @@ export const streamAiChat = async ({ message, conversationId, signal, onEvent })
           const errJson = await res.json();
           const err = new Error(errJson.message || `Request failed (${res.status})`);
           if (res.status >= 400 && res.status < 500 && res.status !== 404) {
-            throw err;
+            err.noRetry = true;
           }
-          lastErr = err;
-          continue;
+          throw err;
         }
         if (i < candidates.length - 1) continue;
         throw new Error(`AI service error (${res.status})`);
@@ -113,9 +112,15 @@ export const streamAiChat = async ({ message, conversationId, signal, onEvent })
       response = res;
       break;
     } catch (err) {
-      if (err?.name === 'AbortError') throw err;
+      if (err?.name === 'AbortError' || err?.noRetry) throw err;
       lastErr = err;
-      if (i === candidates.length - 1 || !String(err.message || '').includes('Failed to fetch')) {
+      const msg = String(err.message || '');
+      const isNetworkOrGateway =
+        msg.includes('Failed to fetch') ||
+        msg.includes('NetworkError') ||
+        msg.includes('Load failed') ||
+        msg.includes('Request failed (5');
+      if (i === candidates.length - 1 || !isNetworkOrGateway) {
         throw err;
       }
     }
