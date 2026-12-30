@@ -301,12 +301,16 @@ const toGeminiContents = (messages) => {
       if (Array.isArray(msg.toolCalls)) {
         for (const tc of msg.toolCalls) {
           callIdToName.set(tc.id, tc.name);
-          parts.push({
+          const part = {
             functionCall: {
               name: tc.name,
               args: tc.arguments || {},
             },
-          });
+          };
+          if (tc.thoughtSignature) {
+            part.thoughtSignature = tc.thoughtSignature;
+          }
+          parts.push(part);
         }
       }
       if (parts.length > 0) contents.push({ role: "model", parts });
@@ -320,17 +324,18 @@ const toGeminiContents = (messages) => {
           parsed = { output: parsed };
         }
       }
-      contents.push({
-        role: "user",
-        parts: [
-          {
-            functionResponse: {
-              name,
-              response: { result: parsed },
-            },
-          },
-        ],
-      });
+      const fnRespPart = {
+        functionResponse: {
+          name,
+          response: { result: parsed },
+        },
+      };
+      const prev = contents[contents.length - 1];
+      if (prev && prev.role === "user" && prev.parts?.some((p) => p.functionResponse)) {
+        prev.parts.push(fnRespPart);
+      } else {
+        contents.push({ role: "user", parts: [fnRespPart] });
+      }
     }
   }
   return contents;
@@ -384,6 +389,7 @@ const callGeminiChat = async ({ systemPrompt, messages, tools, onToken, signal, 
     const calls = [];
     const parts = data.candidates?.[0]?.content?.parts || [];
     for (const part of parts) {
+      if (part.thought) continue;
       if (part.text) {
         text += part.text;
         if (emitTokens) onToken(part.text);
@@ -393,6 +399,7 @@ const callGeminiChat = async ({ systemPrompt, messages, tools, onToken, signal, 
           id: `gemini_${Date.now()}_${calls.length}_${Math.random().toString(36).slice(2, 6)}`,
           name: part.functionCall.name,
           arguments: part.functionCall.args || {},
+          ...(part.thoughtSignature ? { thoughtSignature: part.thoughtSignature } : {}),
         });
       }
     }
