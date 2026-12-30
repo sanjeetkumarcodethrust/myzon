@@ -6,6 +6,18 @@ import {
   getConversationById,
   removeConversationById,
 } from "../ai/services/agent.service.js";
+import { getAiConfig } from "../ai/config/ai.config.js";
+import { isLlmConfigured } from "../ai/providers/llm.provider.js";
+
+export const getAiHealth = (_req, res) => {
+  const config = getAiConfig();
+  res.status(200).json({
+    success: true,
+    configured: isLlmConfigured(),
+    provider: config.provider,
+    model: config.model,
+  });
+};
 
 const getIdentityContext = (req) => {
   const user = req.user || null;
@@ -36,7 +48,7 @@ export const chatWithAi = async (req, res) => {
   }
 
   const abortController = new AbortController();
-  req.on("close", () => {
+  res.on("close", () => {
     if (!res.writableEnded) {
       abortController.abort();
     }
