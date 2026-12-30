@@ -1,31 +1,115 @@
 import { create } from 'zustand';
+import {
+  getStoredSessionExpiresAt,
+  isStoredSessionValid,
+  resolveSessionExpiry,
+} from '../utils/sessionExpiry';
 
-const getInitialUser = () => {
+let logoutTimerId = null;
+
+const clearLogoutTimer = () => {
+  if (logoutTimerId !== null) {
+    clearTimeout(logoutTimerId);
+    logoutTimerId = null;
+  }
+};
+
+export const getValidStoredUser = () => {
   try {
     const raw = localStorage.getItem('myzon_user');
     if (!raw) return null;
     const parsed = JSON.parse(raw);
-    if (parsed && (parsed.email === 'sanjeev@example.com' || parsed.name === 'Sanjeev')) {
+    if (!isStoredSessionValid(parsed)) {
       localStorage.removeItem('myzon_user');
       return null;
     }
     return parsed;
   } catch {
+    localStorage.removeItem('myzon_user');
     return null;
   }
 };
 
-export const useAuthStore = create((set) => ({
-  user: getInitialUser(),
+const scheduleAutoLogout = (expiresAt) => {
+  clearLogoutTimer();
+  if (!Number.isFinite(expiresAt) || typeof window === 'undefined') return;
+  const remaining = expiresAt - Date.now();
+  if (remaining <= 0) {
+    queueMicrotask(() => useAuthStore.getState().expireSession());
+    return;
+  }
+  logoutTimerId = window.setTimeout(() => {
+    useAuthStore.getState().expireSession();
+  }, Math.min(remaining, 2147483647));
+};
+
+const initialUser = getValidStoredUser();
+
+export const useAuthStore = create((set, get) => ({
+  user: initialUser,
   login: (userData) => {
-    localStorage.setItem('myzon_user', JSON.stringify(userData));
-    set({ user: userData });
+    const now = Date.now();
+    const expiresAt = resolveSessionExpiry(userData, now);
+    const sessionUser = { ...userData, loginAt: now, expiresAt };
+    localStorage.setItem('myzon_user', JSON.stringify(sessionUser));
+    set({ user: sessionUser });
+    scheduleAutoLogout(expiresAt);
   },
   logout: () => {
+    clearLogoutTimer();
     localStorage.removeItem('myzon_user');
     set({ user: null });
   },
+  expireSession: () => {
+    const hadUser = Boolean(get().user || localStorage.getItem('myzon_user'));
+    clearLogoutTimer();
+    localStorage.removeItem('myzon_user');
+    if (get().user !== null) {
+      set({ user: null });
+    }
+    if (hadUser) {
+      useUIStore.getState().showToast('Session expired. Please sign in again.', 'auth');
+    }
+  },
+  checkSessionExpiry: () => {
+    const validUser = getValidStoredUser();
+    if (!validUser) {
+      if (get().user !== null) {
+        get().expireSession();
+      } else {
+        clearLogoutTimer();
+      }
+      return null;
+    }
+    return validUser;
+  },
 }));
+
+if (initialUser) {
+  const initialExpiry = getStoredSessionExpiresAt(initialUser);
+  if (initialExpiry) scheduleAutoLogout(initialExpiry);
+}
+
+if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+  const syncSessionOnWake = () => {
+    if (document.visibilityState === 'hidden') return;
+    useAuthStore.getState().checkSessionExpiry();
+  };
+  window.addEventListener('focus', syncSessionOnWake);
+  document.addEventListener('visibilitychange', syncSessionOnWake);
+  window.addEventListener('storage', (e) => {
+    if (e.key === 'myzon_user') {
+      const valid = getValidStoredUser();
+      useAuthStore.setState({ user: valid });
+      if (valid) {
+        const exp = getStoredSessionExpiresAt(valid);
+        if (exp) scheduleAutoLogout(exp);
+      } else {
+        clearLogoutTimer();
+      }
+    }
+  });
+}
 
 const getInitialLocation = () => {
   try {
